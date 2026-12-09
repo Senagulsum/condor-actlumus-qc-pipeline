@@ -1,0 +1,107 @@
+---
+title: "Condor ActLumus light-logger QC report"
+subtitle: "Reproducible demo on simulated device exports"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+    code_folding: hide
+    df_print: kable
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE,
+                      fig.width = 9, fig.height = 4.5, dpi = 110)
+# Paths are relative to the repository root (run_all.R sets knit_root_dir)
+```
+
+```{r packages}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(purrr)
+library(knitr)
+source("R/condor_qc.R")
+```
+
+> **All data in this report are simulated** by `R/simulate_condor.R`.
+> No real recordings or participant information are included.
+
+## 1. Import
+
+Each device export has separate `DATE` (dd/mm/yyyy) and `TIME` columns,
+activity (`PIM`), skin-side temperature, photopic lux and melanopic EDI.
+
+```{r condor-import}
+files <- list.files("data/condor", pattern = "\\.csv$", full.names = TRUE)
+raw <- map_dfr(files, read_condor)
+raw |> group_by(device) |>
+  summarise(rows = n(), first = min(Datetime), last = max(Datetime))
+```
+
+## 2. Cleaning
+
+1. Keep only the study window (first full day to last full day).
+2. Remove duplicated timestamps from overlapping downloads.
+3. Put every device on a regular 1-minute grid so that gaps become explicit.
+4. Set negative mEDI (sensor glitches) to 0.
+5. Flag non-wear when the rolling 60-min activity sum is very low **and**
+   temperature is below 27 °C (device off the wrist).
+
+```{r condor-clean}
+window_start <- as.POSIXct("2025-03-11 00:00:00", tz = "UTC")
+window_end   <- as.POSIXct("2025-03-15 00:00:00", tz = "UTC")
+clean <- clean_condor(raw, window_start, window_end)
+qc_summary(raw, clean)
+```
+
+## 3. Non-wear detection
+
+```{r condor-nonwear, fig.height = 5}
+# Show the device-day with the most flagged non-wear
+worst <- clean |> mutate(date = as.Date(Datetime)) |>
+  count(device, date, wt = flag_nonwear) |> slice_max(n, n = 1, with_ties = FALSE)
+
+clean |>
+  filter(device == worst$device, as.Date(Datetime) == worst$date) |>
+  select(Datetime, `Activity (PIM)` = PIM, `Temperature (°C)` = TEMPERATURE,
+         flag_nonwear) |>
+  pivot_longer(-c(Datetime, flag_nonwear)) |>
+  ggplot(aes(Datetime, value)) +
+  geom_rect(data = \(d) filter(d, flag_nonwear),
+            aes(xmin = Datetime, xmax = Datetime + 60, ymin = -Inf, ymax = Inf),
+            fill = "#fdae6b", alpha = 0.4, inherit.aes = FALSE) +
+  geom_line(linewidth = 0.3) +
+  facet_wrap(~ name, ncol = 1, scales = "free_y") +
+  labs(x = NULL, y = NULL,
+       title = paste0(worst$device, ", ", format(worst$date, "%d %B"),
+                      ": flagged non-wear shaded")) +
+  theme_minimal()
+```
+
+## 4. Daily light exposure
+
+Days need at least 16 h of valid data to be included.
+
+```{r condor-daily}
+daily <- daily_light_summary(clean)
+daily
+```
+
+```{r condor-plot, fig.height = 6}
+clean |>
+  ggplot(aes(Datetime, MEDI_clean + 1)) +
+  geom_line(colour = "#2c7fb8", linewidth = 0.25) +
+  scale_y_log10() +
+  facet_wrap(~ device, ncol = 1) +
+  labs(x = NULL, y = "Clean mEDI + 1 (lx, log scale)",
+       title = "Cleaned melanopic EDI; gaps are removed non-wear and clock gaps") +
+  theme_minimal()
+```
+
+## Session info
+
+```{r session}
+sessionInfo()
+```
