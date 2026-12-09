@@ -4,7 +4,7 @@ R / R Markdown workflow for importing, cleaning, quality-controlling and reporti
 
 **[View the rendered HTML report](https://Senagulsum.github.io/condor-actlumus-qc-pipeline/)** · [source](analysis/report.Rmd)
 
-> **Data notice:** every file in `data/` is **simulated** by [`R/simulate_condor.R`](R/simulate_condor.R). No real recordings, participant identifiers or study files are included.
+> **Data notice:** every file in `data/` is **simulated** by [`data-raw/simulate_condor.R`](data-raw/simulate_condor.R). No real recordings, participant identifiers or study files are included.
 
 ## What it does (`R/condor_qc.R`)
 
@@ -35,7 +35,6 @@ This regenerates `data/` and writes `docs/index.html`. Tested with R 4.6.1.
 
 ## Related
 
-- [wearable-light-sleep-analytics](https://github.com/Senagulsum/wearable-light-sleep-analytics): what to do with cleaned light data (daily features, mixed models against sleep)
 - [mam-sensor-dreem-html](https://github.com/Senagulsum/mam-sensor-dreem-html): MaM Sense EMG processing
 
 ## Notes
@@ -43,6 +42,19 @@ This regenerates `data/` and writes `docs/index.html`. Tested with R 4.6.1.
 - The import mirrors the column layout of ActLumus exports. Check it against your own device software version before reusing it.
 - Thresholds (non-wear, valid hours) are function arguments. Tune them for your protocol.
 - Not affiliated with Condor Instruments.
+
+## Repository layout
+
+```
+R/            core functions only (condor_qc.R), no data generation
+data-raw/     simulate_condor.R: script that generates the synthetic inputs
+data/         generated inputs (condor/device_01-03.csv); replace with your own files in the same format
+analysis/     report.Rmd: the analysis, reading only from data/
+docs/         index.html: rendered report, served by GitHub Pages
+run_all.R     regenerates data/ and renders docs/index.html
+```
+
+To run the pipeline on real data, keep `R/` and `analysis/`, skip `data-raw/`, and place your files in `data/`.
 
 ## License
 

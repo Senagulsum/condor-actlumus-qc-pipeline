@@ -25,7 +25,7 @@ library(knitr)
 source("R/condor_qc.R")
 ```
 
-> **All data in this report are simulated** by `R/simulate_condor.R`.
+> **All data in this report are simulated** by `data-raw/simulate_condor.R`.
 > No real recordings or participant information are included.
 
 ## 1. Import
